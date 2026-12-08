@@ -31,6 +31,6 @@ Release:
     #     BumpVersion: true
     ESP32:
         # Commit to be used as the source of this release
-        Commit: 9066de357f5215c5233c1b58464ba489808d5f88
+        Commit: 18bab9a586d40d7f5fe080bba859e93a1bf87db3
         # Should the version number be bumped following the release
         BumpVersion: true
