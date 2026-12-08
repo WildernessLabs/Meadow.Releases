@@ -95,6 +95,11 @@ GITHUB_REPO = r"github\.com[:/]([^/]+/[^/]+?)(?:\.git)?/?$"
 # Fixed timestamp for zip entries, so the same inputs give the same zip.
 ZIP_TIMESTAMP = (2020, 1, 1, 0, 0, 0)
 
+# The Version Information section of the release notes, as create_draft_release_note.py writes it.
+# Each "<label>: <anything>" line in it (optionally a list item) gets the released version.
+VERSION_SECTION = "## Version Information"
+VERSION_LINE = re.compile(r"^(\s*(?:[-*]\s+)?)(OS and Runtime|Coprocessor)(\s*:\s*).*$", re.IGNORECASE)
+
 
 class GhError(Exception):
     """A gh command failed; the message is gh's own error output."""
@@ -172,11 +177,17 @@ class Sources:
     tag: str = ""
     kind: str = ""
     runtime: dict[str, str] | None = None
+    esp_version: list[int] | None = None
 
     @property
     def version_text(self) -> str:
         """The version as dotted text."""
         return format_version(self.version)
+
+    @property
+    def esp_version_text(self) -> str:
+        """The ESP32 (coprocessor) version, with its own build number, as dotted text."""
+        return format_version(self.esp_version) if self.esp_version else "unknown"
 
     @property
     def targets(self) -> list[tuple[str, str]]:
@@ -435,7 +446,8 @@ def check_sources(spec: ReleaseSpec, version: list[int], os_repo: str, report: R
         report.fail(f"{os_repo}@{os_sha[:8]} version.txt is {os_version_text}, but release.yaml says {wanted}")
         return None
 
-    sources = Sources(os_repo, os_sha, esp_sha, os_version[:3] + [os_build])
+    sources = Sources(os_repo, os_sha, esp_sha, os_version[:3] + [os_build],
+                      esp_version=esp_version[:3] + [esp_build])
     report.ok(f"{os_repo} version.txt {os_version_text}, {os_build} commits since it changed: "
               f"version {sources.version_text}")
     if len(spec.version.split(".")) == 4 and spec.version != sources.version_text:
@@ -886,14 +898,47 @@ def stage_assets(spec: ReleaseSpec, sources: Sources, binaries: Binaries, work: 
 
     notes = out / "notes.md"
     notes.write_text(release_notes(spec, sources), encoding="utf-8")
+    filled = fill_version_information(spec.notes, sources)[1]
+    if filled:
+        report.ok(f"release notes: Version Information filled in ({', '.join(filled)})")
+    elif VERSION_SECTION.lower() in spec.notes.lower():
+        report.warn(f"the release notes have a '{VERSION_SECTION}' section but no 'OS and Runtime:' or "
+                    f"'Coprocessor:' line to fill in")
     title = f"{spec.description} ({sources.version_text})" if spec.description else sources.version_text
     return Staged(out, zips + [manifest_path, release_copy] + archives, notes, title)
 
 
+def fill_version_information(notes: str, sources: Sources) -> tuple[str, list[str]]:
+    """Put the released versions into the Version Information section of the notes.
+
+    Within that section the "OS and Runtime:" line gets the release version and the "Coprocessor:"
+    line the ESP32 version.  Returns the notes and the labels filled in; notes without the section
+    come back unchanged.
+    """
+    values = {"os and runtime": sources.version_text, "coprocessor": sources.esp_version_text}
+    lines = notes.splitlines()
+    filled: list[str] = []
+    in_section = False
+    for index, line in enumerate(lines):
+        if line.startswith("#"):
+            in_section = line.strip().lower() == VERSION_SECTION.lower()
+            continue
+        match = VERSION_LINE.match(line) if in_section else None
+        if match:
+            lead, label, separator = match.groups()
+            lines[index] = f"{lead}{label}{separator}{values[label.lower()]}"
+            filled.append(label)
+    return "\n".join(lines), filled
+
+
 def release_notes(spec: ReleaseSpec, sources: Sources) -> str:
-    """Return the Markdown body of the GitHub Release: the description, any Notes, then the version and commits."""
+    """Return the Markdown body of the GitHub Release: the description, any Notes, then the version and commits.
+
+    The versions are filled into any Version Information section of the Notes.
+    """
     runtime = sources.runtime
-    parts = [part for part in (spec.description, spec.notes) if part]
+    notes = fill_version_information(spec.notes, sources)[0]
+    parts = [part for part in (spec.description, notes) if part]
     parts.append(f"Version {sources.version_text} ({sources.kind})")
     if runtime:
         runtime_line = f"- runtime {runtime['commit']}"
