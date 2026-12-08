@@ -254,11 +254,14 @@ class CollectAndRender(unittest.TestCase):
         """The headings are in title case and in order, with Highlights for the user to complete."""
         text = self.render()
         headings = [line for line in text.splitlines() if line.startswith("#")]
-        self.assertEqual(headings, ["# Draft Release Note", "## Highlights", "## Repository Overview",
+        self.assertEqual(headings, ["# Draft Release Note", "## Highlights", "## Version Information",
+                                    "## Repository Overview",
                                     "## Issues Resolved", "### Operating System", "### Meadow.Core",
                                     "### Meadow.Foundation", "## Commits Without a Pull Request",
                                     "### Meadow.OS", "### Meadow.Foundation"])
         self.assertEqual(self.section(text, "## Highlights").strip(), "User to complete")
+        self.assertEqual(self.section(text, "## Version Information").strip(),
+                         "OS and Runtime: a.b.c.d\n\nCoprocessor: a.b.c.d")
         self.assertIn("Changes since Meadow Full release [2.5.2.1](https://example/2.5.2.1) "
                       "(operating system date 2025-09-26) to 2026-11-07.", text)
 

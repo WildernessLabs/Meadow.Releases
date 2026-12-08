@@ -375,6 +375,9 @@ says how many.
 The note has these sections:
 
 - **Highlights**: "User to complete".
+- **Version Information**: `OS and Runtime: a.b.c.d` and `Coprocessor: a.b.c.d`.  Leave the
+  placeholders: `create_release.py` replaces them with the release version (for example
+  `2.999.59.12`) and the Meadow-ESP32 version (its `version.txt` with its own build number).
 - **Repository Overview**: where each repository's changes start and end, and how many commits.
 - **Issues Resolved**, in three groups: *Operating System* (Meadow.OS, Meadow-ESP32 and the
   runtime), *Meadow.Core* (Meadow.Core, Meadow.Contracts, Meadow.Units and Meadow.Logging) and

@@ -75,6 +75,9 @@ LIBRARY_REPOS = {
     "Meadow.Foundation": "WildernessLabs/Meadow.Foundation",
 }
 HIGHLIGHTS = "User to complete"
+# The Version Information lines.  create_release.py replaces each placeholder with the released version.
+VERSION_PLACEHOLDER = "a.b.c.d"
+VERSION_LINES = ["OS and Runtime", "Coprocessor"]
 # Commits looked up per GraphQL request, and how often a failed request is tried.
 GRAPHQL_BATCH = 40
 GRAPHQL_TRIES = 3
@@ -597,6 +600,11 @@ def render(start: Start, ranges: Sequence[Range], changes: Changes, today: str) 
         "## Highlights",
         "",
         HIGHLIGHTS,
+        "",
+        "## Version Information",
+        "",
+        # A blank line between them, so GitHub shows each on its own line.
+        *"\n\n".join(f"{label}: {VERSION_PLACEHOLDER}" for label in VERSION_LINES).split("\n"),
         "",
         "## Repository Overview",
         "",

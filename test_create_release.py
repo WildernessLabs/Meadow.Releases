@@ -97,6 +97,21 @@ class ReleaseFile(unittest.TestCase):
                          f"Version 2.5.7.0 (Beta)\n\n"
                          f"- Meadow {'a' * 40}\n- Meadow-ESP32 {'b' * 40}\n- runtime in Meadow\n")
 
+    def test_version_information(self) -> None:
+        """The Version Information lines get the OS and ESP32 versions; other sections are left alone."""
+        notes = ("## Highlights\n\nOS and Runtime: stays\n\n## Version Information\n\n"
+                 "OS and Runtime: a.b.c.d\n- coprocessor:a.b.c.d\n\n## Repository Overview\n\nCoprocessor: stays")
+        spec = self.load("Release:\n  Version: 2.999.51\n")
+        spec.notes = notes
+        sources = cr.Sources("WildernessLabs/Meadow.OS", "a" * 40, "b" * 40, [2, 999, 51, 3],
+                             kind="Beta", esp_version=[2, 999, 51, 7])
+        filled, labels = cr.fill_version_information(notes, sources)
+        self.assertEqual(filled, notes.replace("OS and Runtime: a.b.c.d", "OS and Runtime: 2.999.51.3")
+                         .replace("- coprocessor:a.b.c.d", "- coprocessor:2.999.51.7"))
+        self.assertEqual(labels, ["OS and Runtime", "coprocessor"])
+        self.assertIn("OS and Runtime: 2.999.51.3\n- coprocessor:2.999.51.7", cr.release_notes(spec, sources))
+        self.assertEqual(cr.fill_version_information("- NuttX 12", sources), ("- NuttX 12", []))
+
     def test_read_release_note(self) -> None:
         """A release note file is read as Markdown and stripped; a missing or empty one is an error."""
         with tempfile.TemporaryDirectory() as folder:
