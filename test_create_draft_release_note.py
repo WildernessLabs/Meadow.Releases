@@ -158,6 +158,35 @@ class StartingPoint(unittest.TestCase):
             gd.starting_point(RELEASES, "nosuch")
 
 
+class RuntimeEnd(unittest.TestCase):
+    """Where the changes of the runtime end."""
+
+    def ends(self, pin: mock.Mock) -> gd.Range:
+        """Return the range of the runtime with runtime_pin replaced."""
+        heads = {"Meadow.OS": (OS, "os1", "main"), "Meadow-ESP32": (gd.ESP32_REPO, "esp1", "develop")}
+        start = gd.Start("3.0.0.1", "url", "tag", "2026-12-24T00:00:00Z")
+        with mock.patch.object(gd, "runtime_pin", pin), \
+                mock.patch.object(gd, "resolve", side_effect=lambda repo, ref: f"{repo}@{ref}"), \
+                mock.patch.object(gd, "gh_json", return_value={"default_branch": "develop", "ahead_by": 0}):
+            return next(span for span in gd.build_ranges(start, heads) if span.name == "runtime")
+
+    def test_branch_head(self) -> None:
+        """Without MONO_RUNTIME_COMMIT the runtime ends at the head of its branch."""
+        span = self.ends(mock.Mock(side_effect=gd.GhError("gh: Not Found (HTTP 404)")))
+        self.assertEqual((span.head, span.head_label), ("WildernessLabs/runtime@meadow-3.0", "meadow-3.0"))
+
+    def test_pinned(self) -> None:
+        """With MONO_RUNTIME_COMMIT it ends at the pinned commit."""
+        span = self.ends(mock.Mock(return_value={"repository": "https://github.com/WildernessLabs/runtime",
+                                                 "commit": "rt1", "branch": "b"}))
+        self.assertEqual(span.head, "rt1")
+
+    def test_other_errors_are_not_hidden(self) -> None:
+        """A failure that is not a missing file is reported."""
+        with self.assertRaises(gd.GhError):
+            self.ends(mock.Mock(side_effect=gd.GhError("HTTP 502")))
+
+
 class VersionBumps(unittest.TestCase):
     """Leaving the version bump pull requests out."""
 

@@ -195,7 +195,6 @@ you no longer need them.
   release uses the ESP32 firmware of the current line, so a different Meadow-ESP32 version is only a
   warning.
 - The build number derived from the Meadow.OS commit matches any build number you typed.
-- The Mono runtime pinned by `MONO_RUNTIME_COMMIT` at the OS commit exists, with the right tree.
   (Not for `Legacy`: the Meadow repository holds the runtime in its own tree.)
 - Your login can write to this repository, and the tag and release do not already exist.
 - `release.yaml` is committed and pushed (a warning in a dry run, an error in a real one).
@@ -203,6 +202,8 @@ you no longer need them.
 - A successful push build exists for each commit, and its artifacts have not expired.
 - The binaries came from the commits: the OS `build-info.json` and the build stamp in
   `Meadow.OS.Update.bin`, the build hash in `MeadowComms.bin`, and the ESP32 `.md5` files.
+- The runtime commit recorded in `build-info.json` exists, and `meadow_assemblies` was built from the
+  same one.  (OS commits that still have `MONO_RUNTIME_COMMIT` are checked against that instead.)
 
 ### What a release contains
 
@@ -366,7 +367,7 @@ Each repository starts from the most exact point it has:
 | Repository | Starts at | Ends at |
 | --- | --- | --- |
 | Meadow.OS, Meadow-ESP32 | the commit in the release's `manifest.json`, else the release's tag in the repository, else the operating system date | `main` / `develop` (or the `release.yaml` commits) |
-| runtime | the commit in the `manifest.json`, else the commit `MONO_RUNTIME_COMMIT` pins at the starting Meadow.OS commit, else the operating system date | the commit pinned in `MONO_RUNTIME_COMMIT` |
+| runtime | the commit in the `manifest.json`, else the commit `MONO_RUNTIME_COMMIT` pins at the starting Meadow.OS commit (if it has that file), else the operating system date | the head of `meadow-3.0` (or the commit pinned in `MONO_RUNTIME_COMMIT`, if the Meadow.OS commit has that file) |
 | Meadow.Core, Meadow.Contracts, Meadow.Units, Meadow.Logging, Meadow.Foundation | the operating system date (they are not tagged with the releases) | the default branch |
 
 The runtime is a fork of dotnet/runtime: commits that came from upstream are left out, and the note

@@ -19,10 +19,11 @@ Its operating system date is the date of the Meadow.OS commit it was built from.
 Where a repository has an exact starting point it is used: the commit the release's manifest.json
 gives, or else the release's tag in that repository (create_release.py tags the source commits of
 each release); the runtime starts at the commit MONO_RUNTIME_COMMIT pins at the starting Meadow.OS
-commit.  Every other repository (always Meadow.Core, Meadow.Contracts, Meadow.Units,
-Meadow.Logging and Meadow.Foundation, which are not tagged with the releases) lists the commits since the operating
-system date.  The runtime ends at the commit pinned in MONO_RUNTIME_COMMIT, because that is what
-the release builds.
+commit, if it has that file.  Every other repository (always Meadow.Core, Meadow.Contracts,
+Meadow.Units, Meadow.Logging and Meadow.Foundation, which are not tagged with the releases) lists
+the commits since the operating system date.  The runtime ends at the head of its meadow-3.0 branch,
+because that is what Meadow.OS builds, or at the commit pinned in MONO_RUNTIME_COMMIT if the
+Meadow.OS commit has that file.
 
 Requires: Python 3.9+, PyYAML, and the GitHub CLI (gh) logged in with access to the repositories.
 """
@@ -46,6 +47,8 @@ from create_release import (
     GITHUB_REPO,
     OS_REPO,
     OS_SOURCES,
+    RUNTIME_BRANCH,
+    RUNTIME_REPO,
     SCRIPT_DIR,
     GhError,
     ReleaseFileError,
@@ -336,9 +339,18 @@ def os_heads(use_release_yaml: bool, release_file: Path) -> dict[str, tuple[str,
 
 def build_ranges(start: Start, heads: dict[str, tuple[str, str, str]]) -> list[Range]:
     """Return the range of every repository, in the order of GROUPS."""
-    pin = runtime_pin(heads["Meadow.OS"][1])
-    runtime_repo = re.search(GITHUB_REPO, pin["repository"]).group(1)  # type: ignore[union-attr]
-    ends = {**heads, "runtime": (runtime_repo, pin["commit"], "MONO_RUNTIME_COMMIT")}
+    pin: dict[str, str] = {}
+    try:
+        pin = runtime_pin(heads["Meadow.OS"][1])
+    except GhError as error:
+        if "404" not in str(error):
+            raise
+    if pin:
+        runtime_repo = re.search(GITHUB_REPO, pin["repository"]).group(1)  # type: ignore[union-attr]
+        ends = {**heads, "runtime": (runtime_repo, pin["commit"], "MONO_RUNTIME_COMMIT")}
+    else:  # Meadow.OS builds the head of the runtime branch.
+        runtime_repo = RUNTIME_REPO
+        ends = {**heads, "runtime": (RUNTIME_REPO, resolve(RUNTIME_REPO, RUNTIME_BRANCH), RUNTIME_BRANCH)}
     for name, repo in LIBRARY_REPOS.items():
         branch = str(gh_json(f"repos/{repo}")["default_branch"])
         ends[name] = (repo, resolve(repo, branch), branch)

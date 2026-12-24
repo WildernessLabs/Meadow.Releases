@@ -6,6 +6,7 @@ version bump decisions with the GitHub calls replaced.  Run them from this direc
     python3 -m unittest -v
 """
 
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -221,6 +222,50 @@ class Reporting(unittest.TestCase):
             report.problem("a", True)
             report.problem("b", False)
         self.assertEqual((report.errors, report.warnings), (["a"], ["b"]))
+
+
+class RuntimeSource(unittest.TestCase):
+    """Finding the runtime a build used."""
+
+    def source(self, git: dict, assemblies: str, gh_json: mock.Mock, pin: mock.Mock) -> tuple:
+        """Run runtime_source on a build with these records; return its result and the report."""
+        report = cr.Report()
+        with tempfile.TemporaryDirectory() as folder:
+            info, bcl = Path(folder, "build-info.json"), Path(folder, "build-info.txt")
+            info.write_text(json.dumps({"git": git}), encoding="utf-8")
+            bcl.write_text(assemblies, encoding="utf-8")
+            binaries = mock.Mock(os_files={"build-info.json": info}, bcl_files=[bcl])
+            sources = mock.Mock(os_repo=cr.OS_REPO, os_sha="a" * 40)
+            with mock.patch.object(cr, "say"), mock.patch.object(cr, "gh_json", gh_json), \
+                    mock.patch.object(cr, "runtime_pin", pin):
+                return cr.runtime_source(binaries, sources, report), report.finish()
+
+    def test_recorded_in_the_build(self) -> None:
+        """The commit in build-info.json is used, without looking for a pin."""
+        pin = mock.Mock()
+        found = mock.Mock(return_value={"commit": {"tree": {"sha": "tree1"}}})
+        runtime, status = self.source({"runtime": "rt1"}, "runtime_commit=rt1\n", found, pin)
+        self.assertEqual(runtime, {"repository": f"https://github.com/{cr.RUNTIME_REPO}", "commit": "rt1",
+                                   "tree": "tree1"})
+        self.assertEqual(status, 0)
+        pin.assert_not_called()
+
+    def test_assemblies_from_another_runtime(self) -> None:
+        """An OS and assemblies built from different runtimes are refused."""
+        found = mock.Mock(return_value={"commit": {"tree": {"sha": "tree1"}}})
+        self.assertEqual(self.source({"runtime": "rt1"}, "runtime_commit=rt2\n", found, mock.Mock())[1], 1)
+        self.assertEqual(self.source({"runtime": "rt1"}, "framework=11\n", found, mock.Mock())[1], 1)
+
+    def test_unknown_commit(self) -> None:
+        """A runtime commit that is not in the repository is refused."""
+        missing = mock.Mock(side_effect=cr.GhError("HTTP 404"))
+        self.assertEqual(self.source({"runtime": "rt1"}, "runtime_commit=rt1\n", missing, mock.Mock()), (None, 1))
+
+    def test_older_commit_with_a_pin(self) -> None:
+        """A build that does not record the runtime uses MONO_RUNTIME_COMMIT."""
+        pinned = {"repository": "r", "commit": "rt1", "tree": "t"}
+        runtime, status = self.source({}, "runtime_commit=rt1\n", mock.Mock(), mock.Mock(return_value=pinned))
+        self.assertEqual((runtime, status), (pinned, 0))
 
 
 class Zips(unittest.TestCase):
