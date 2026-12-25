@@ -1,10 +1,10 @@
 Release:
     # The GitHib tag to be used for this release (mandatory)
-    Tag: 2.999.59
+    Tag: 3.0.0
     # Version number (usually the same as the Tag)
-    Version: 2.999.59
+    Version: 3.0.0
     # Text description (Optional)
-    Description: Meadow 2.999.59
+    Description: Meadow 3.0.0
     # Release notes in Markdown, shown after the description (Optional).  Keep the "|" and indent the text.
     # Notes: |
     #     ## Highlights
@@ -19,7 +19,7 @@ Release:
         # Source of release (Legacy, Meadow / Rebase, Meadow.OS)
         Source: Rebase
         # Commit to be used as the source of this release
-        Commit: e51696ab6bff58524e19c6eb7e9ac444f03db3c4
+        Commit: 73896447f02e7d2584c84154781e0b2ea8e69312
         # Should the version number be bumped following the release
         BumpVersion: true
     # OS:
@@ -31,6 +31,6 @@ Release:
     #     BumpVersion: true
     ESP32:
         # Commit to be used as the source of this release
-        Commit: 18bab9a586d40d7f5fe080bba859e93a1bf87db3
+        Commit: 6bfffa1a975f3a13e34244e6024327af948b8ab6
         # Should the version number be bumped following the release
         BumpVersion: true

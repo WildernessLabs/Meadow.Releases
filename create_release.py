@@ -245,6 +245,19 @@ def confirm(prompt: str, expected: str, assume_yes: bool) -> bool:
     return assume_yes or input(prompt).strip() == expected
 
 
+def confirm_even_beta(kind: str, version: Sequence[int], args: argparse.Namespace) -> bool:
+    """Ask whether a Beta with an even y is correct; the default answer is no.
+
+    --dry-run publishes nothing and --tag-only follows a release that was already confirmed, so
+    neither asks.  --yes skips the question.
+    """
+    if kind != "Beta" or release_type(version[2]) == "Beta" or args.dry_run or args.tag_only or args.yes:
+        return True
+    answer = input(f"Even versions are normally Full releases.  Is it correct to release "
+                   f"{format_version(version[:3])} as a Beta? [y/N] ")
+    return answer.strip().lower() in ("y", "yes")
+
+
 def run_gh(*args: str) -> bytes:
     """Run gh and return its raw output; raise GhError if it fails."""
     result = subprocess.run(["gh", *args], capture_output=True, check=False)
@@ -385,15 +398,21 @@ def validate_spec(spec: ReleaseSpec, report: Report) -> tuple[list[int], str] | 
 
 
 def check_type(declared: str, version: Sequence[int], report: Report) -> str:
-    """Work out whether the release is a Beta or Full from y, and check any Type in release.yaml."""
+    """Work out whether the release is a Beta or Full from y, and check any Type in release.yaml.
+
+    An even y is a Full release unless release.yaml says Beta; an odd y is always a Beta.
+    """
     kind = release_type(version[2])
     if declared:
         normalised = TYPE_NAMES.get(declared.lower())
         if normalised is None:
             report.fail(f"Type '{declared}' is not Beta or Full")
+        elif normalised == "Beta" and kind == "Full":
+            report.warn(f"y={version[2]} is even, which is normally a Full release; "
+                        f"Type '{declared}' makes this a Beta")
+            return normalised
         elif normalised != kind:
-            report.fail(f"Type '{declared}' does not match version y={version[2]} "
-                        f"({'odd' if kind == 'Beta' else 'even'}, so {kind})")
+            report.fail(f"Type '{declared}' does not match version y={version[2]} (odd, so {kind})")
         elif declared.lower() in ("internal", "customer"):
             report.warn(f"Type '{declared}' is the old name; use {kind}")
     report.ok(f"y={version[2]} makes this a {kind} release")
@@ -1192,6 +1211,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_bump_only(spec, version, os_repo, args, report)
 
     kind = check_type(spec.declared_type, version, report)
+    if not confirm_even_beta(kind, version, args):
+        say("not confirmed, nothing published")
+        return 1
     sources = check_sources(spec, version, os_repo, report)
     if sources is None:
         return report.finish()

@@ -52,7 +52,7 @@ Release:
 | `Tag` | Optional.  Leave it out, or make it the same as `Version`, and the tag is the full version, for example `2.999.51.3`. |
 | `Description` | Optional text for the release title and notes.  Keep it to one line. |
 | `Notes` | Optional Markdown for the body of the release, shown after the description.  Write it as a YAML block (`Notes: \|` with the text indented below it) to keep several lines. |
-| `Type` | Optional, `Beta` or `Full`.  It is worked out from `y`, and the script stops if it disagrees. |
+| `Type` | Optional, `Beta` or `Full`.  Without it the type is worked out from `y`.  `Beta` is allowed for any version; `Full` with an odd `y` stops the script. |
 | `OS.Source` | `Rebase` or `Meadow.OS` (the Meadow.OS repository), or `Legacy` (the Meadow repository). |
 | `OS.Commit` | The commit to release in the OS repository. |
 | `OS.BumpVersion` | Optional, `true` or `false` (default `true`).  Whether the OS repository's `version.txt` moves on after the release (see "The version bump"). |
@@ -71,7 +71,8 @@ A version is `major.minor.y.build`, for example `3.0.1.412`.
   commits since `version.txt` last changed.  You never type it.  The script also checks that the
   binary was stamped with the same number.
 - If `y` is odd the release is a **Beta** and is published as a GitHub pre-release.  If `y` is even
-  (or 0) it is a **Full** release.
+  (or 0) it is a **Full** release, unless `release.yaml` has `Type: Beta`, which makes it a Beta
+  (a pre-release).  The script warns, and asks you to confirm before it goes on; the default is no.
 - After a release the version moves on: odd `y` goes up by 2, even `y` by 1, so the next build is a
   beta.  The script does this for you (see "The version bump").
 
@@ -272,7 +273,7 @@ the cause and run just the bump again:
 | `artifact ... has expired` | The build is more than 90 days old.  Rebuild the commit, or release a newer one. |
 | `release.yaml says version ... but the derived version is ...` | You typed a build number that does not match.  Leave it out (`major.minor.y`). |
 | `version.txt is ..., but release.yaml says ...` | The commit is on a different version line from the one you asked for. |
-| `Type ... does not match version` | An odd `y` is a Beta and an even `y` is a Full release. |
+| `Type ... does not match version` | An odd `y` is always a Beta, so it cannot have `Type: Full`. |
 | `... already has a tag ... on a different commit` | A source repository already has the release tag on another commit.  Tags are not moved; check the version and the commits. |
 | `a tag named ... already exists` | That version was already released.  Releases are never replaced; choose a new commit and version. |
 | `release.yaml has uncommitted changes` | Commit and push it before a real release. |
