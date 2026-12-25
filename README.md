@@ -72,7 +72,7 @@ A version is `major.minor.y.build`, for example `3.0.1.412`.
   binary was stamped with the same number.
 - If `y` is odd the release is a **Beta** and is published as a GitHub pre-release.  If `y` is even
   (or 0) it is a **Full** release, unless `release.yaml` has `Type: Beta`, which makes it a Beta
-  (a pre-release) with a warning.
+  (a pre-release).  The script warns, and asks you to confirm before it goes on; the default is no.
 - After a release the version moves on: odd `y` goes up by 2, even `y` by 1, so the next build is a
   beta.  The script does this for you (see "The version bump").
 

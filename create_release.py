@@ -245,6 +245,19 @@ def confirm(prompt: str, expected: str, assume_yes: bool) -> bool:
     return assume_yes or input(prompt).strip() == expected
 
 
+def confirm_even_beta(kind: str, version: Sequence[int], args: argparse.Namespace) -> bool:
+    """Ask whether a Beta with an even y is correct; the default answer is no.
+
+    --dry-run publishes nothing and --tag-only follows a release that was already confirmed, so
+    neither asks.  --yes skips the question.
+    """
+    if kind != "Beta" or release_type(version[2]) == "Beta" or args.dry_run or args.tag_only or args.yes:
+        return True
+    answer = input(f"Even versions are normally Full releases.  Is it correct to release "
+                   f"{format_version(version[:3])} as a Beta? [y/N] ")
+    return answer.strip().lower() in ("y", "yes")
+
+
 def run_gh(*args: str) -> bytes:
     """Run gh and return its raw output; raise GhError if it fails."""
     result = subprocess.run(["gh", *args], capture_output=True, check=False)
@@ -1198,6 +1211,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_bump_only(spec, version, os_repo, args, report)
 
     kind = check_type(spec.declared_type, version, report)
+    if not confirm_even_beta(kind, version, args):
+        say("not confirmed, nothing published")
+        return 1
     sources = check_sources(spec, version, os_repo, report)
     if sources is None:
         return report.finish()

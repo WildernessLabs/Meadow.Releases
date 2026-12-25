@@ -210,6 +210,18 @@ class ReleaseFile(unittest.TestCase):
                 self.assertEqual(cr.check_type(declared, [3, 0, 0], report), kind)
                 self.assertEqual((len(report.errors), len(report.warnings)), (0, warnings))
 
+    def test_even_beta_is_confirmed(self) -> None:
+        """Only a real release of a Beta with an even y asks, and only y or yes is a yes."""
+        for answer, expected in (("y", True), ("Yes", True), ("", False), ("n", False), ("3.0.0", False)):
+            with mock.patch("builtins.input", return_value=answer) as ask:
+                self.assertEqual(cr.confirm_even_beta("Beta", [3, 0, 0], cr.parse_args([])), expected)
+                ask.assert_called_once()
+        with mock.patch("builtins.input", side_effect=AssertionError("asked")):
+            for kind, version, options in (("Full", [3, 0, 0], []), ("Beta", [3, 0, 1], []),
+                                           ("Beta", [3, 0, 0], ["--dry-run"]), ("Beta", [3, 0, 0], ["--tag-only"]),
+                                           ("Beta", [3, 0, 0], ["--yes"])):
+                self.assertTrue(cr.confirm_even_beta(kind, version, cr.parse_args(options)))
+
 
 class Reporting(unittest.TestCase):
     """The Report summary."""
