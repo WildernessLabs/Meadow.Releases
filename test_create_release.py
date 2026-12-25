@@ -202,6 +202,14 @@ class ReleaseFile(unittest.TestCase):
             self.assertEqual(cr.check_type("Internal", [2, 999, 51], report), "Beta")
             self.assertEqual((len(report.errors), len(report.warnings)), (0, 1))
 
+    def test_beta_with_an_even_y(self) -> None:
+        """An even y is a Full release, unless release.yaml says Beta, which warns."""
+        with mock.patch.object(cr, "say"):
+            for declared, kind, warnings in (("Beta", "Beta", 1), ("Full", "Full", 0), ("", "Full", 0)):
+                report = quiet_report()
+                self.assertEqual(cr.check_type(declared, [3, 0, 0], report), kind)
+                self.assertEqual((len(report.errors), len(report.warnings)), (0, warnings))
+
 
 class Reporting(unittest.TestCase):
     """The Report summary."""

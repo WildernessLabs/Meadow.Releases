@@ -385,15 +385,21 @@ def validate_spec(spec: ReleaseSpec, report: Report) -> tuple[list[int], str] | 
 
 
 def check_type(declared: str, version: Sequence[int], report: Report) -> str:
-    """Work out whether the release is a Beta or Full from y, and check any Type in release.yaml."""
+    """Work out whether the release is a Beta or Full from y, and check any Type in release.yaml.
+
+    An even y is a Full release unless release.yaml says Beta; an odd y is always a Beta.
+    """
     kind = release_type(version[2])
     if declared:
         normalised = TYPE_NAMES.get(declared.lower())
         if normalised is None:
             report.fail(f"Type '{declared}' is not Beta or Full")
+        elif normalised == "Beta" and kind == "Full":
+            report.warn(f"y={version[2]} is even, which is normally a Full release; "
+                        f"Type '{declared}' makes this a Beta")
+            return normalised
         elif normalised != kind:
-            report.fail(f"Type '{declared}' does not match version y={version[2]} "
-                        f"({'odd' if kind == 'Beta' else 'even'}, so {kind})")
+            report.fail(f"Type '{declared}' does not match version y={version[2]} (odd, so {kind})")
         elif declared.lower() in ("internal", "customer"):
             report.warn(f"Type '{declared}' is the old name; use {kind}")
     report.ok(f"y={version[2]} makes this a {kind} release")
