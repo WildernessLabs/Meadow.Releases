@@ -61,8 +61,10 @@ GENERATION = {
     OS_REPO: "3.0",
     LEGACY_REPO: "legacy",
 }
-# Meadow.OS pins the Mono runtime in MONO_RUNTIME_COMMIT; Legacy holds the runtime in its own tree.
-RUNTIME_PINNED = {OS_REPO}
+# Meadow.OS builds the Mono runtime from its own repository; Legacy holds the runtime in its own tree.
+RUNTIME_SEPARATE = {OS_REPO}
+RUNTIME_REPO = "WildernessLabs/runtime"
+RUNTIME_BRANCH = "meadow-3.0"
 # Legacy releases use the ESP32 firmware of the current line, so its version need not match the OS
 # version.  (Set ESP32.BumpVersion to false in release.yaml to leave its version.txt alone.)
 ESP32_SHARED = {LEGACY_REPO}
@@ -826,6 +828,39 @@ def verify_binaries(binaries: Binaries, sources: Sources, report: Report) -> Non
     report.ok("ESP32 binaries checked against their .md5 files")
 
 
+def runtime_source(binaries: Binaries, sources: Sources, report: Report) -> dict[str, str] | None:
+    """Return the runtime the binaries were built from, and check the OS and the assemblies used the same one.
+
+    The build records the runtime commit in build-info.json.  Meadow.OS commits from before that pin
+    the runtime in MONO_RUNTIME_COMMIT instead.
+    """
+    git = json.loads(binaries.os_files["build-info.json"].read_text(encoding="utf-8"))["git"]
+    if "runtime" in git:
+        sha = str(git["runtime"])
+        try:
+            tree = str(gh_json(f"repos/{RUNTIME_REPO}/commits/{sha}")["commit"]["tree"]["sha"])
+        except GhError as error:
+            report.fail(f"runtime commit '{sha}' from build-info.json not found in {RUNTIME_REPO}: {error}")
+            return None
+        runtime = {"repository": f"https://github.com/{RUNTIME_REPO}", "commit": sha, "tree": tree}
+        report.ok(f"the OS was built with runtime {sha[:8]}")
+    else:
+        pinned = runtime_pin(sources.os_repo, sources.os_sha, report)
+        if pinned is None:
+            return None
+        runtime = pinned
+
+    info = next((path for path in binaries.bcl_files if path.name == "build-info.txt"), None)
+    match = re.search(r"^runtime_commit=(\S+)", info.read_text(encoding="utf-8"), re.MULTILINE) if info else None
+    if not match:
+        report.fail("the meadow_assemblies artifact does not say which runtime it was built from")
+    elif match.group(1) != runtime["commit"]:
+        report.fail(f"meadow_assemblies was built from runtime {match.group(1)[:8]}, not {runtime['commit'][:8]}")
+    else:
+        report.ok("meadow_assemblies was built from the same runtime")
+    return runtime
+
+
 def write_zip(path: Path, entries: Sequence[tuple[str, Path]]) -> None:
     """Write a zip of (name in the zip, source file) entries, in a fixed order with fixed timestamps."""
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as archive:
@@ -942,7 +977,7 @@ def release_notes(spec: ReleaseSpec, sources: Sources) -> str:
     parts.append(f"Version {sources.version_text} ({sources.kind})")
     if runtime:
         runtime_line = f"- runtime {runtime['commit']}"
-    elif sources.os_repo not in RUNTIME_PINNED:
+    elif sources.os_repo not in RUNTIME_SEPARATE:
         runtime_line = f"- runtime in {sources.os_repo.split('/')[1]}"
     else:
         runtime_line = "- runtime unknown"
@@ -1053,10 +1088,6 @@ def make_release(spec: ReleaseSpec, sources: Sources, args: argparse.Namespace, 
     say()
     say(f"Releases repository ({releases_repo})")
     target_commit = check_releases_repo(releases_repo, sources.tag, args.dry_run, report)
-    if sources.os_repo in RUNTIME_PINNED:
-        sources.runtime = runtime_pin(sources.os_repo, sources.os_sha, report)
-    else:
-        report.ok(f"runtime is part of {sources.os_repo} at {sources.os_sha[:8]}")
 
     say()
     say("Binaries built by GitHub Actions")
@@ -1066,6 +1097,10 @@ def make_release(spec: ReleaseSpec, sources: Sources, args: argparse.Namespace, 
     if binaries is None:
         return report.finish()
     verify_binaries(binaries, sources, report)
+    if sources.os_repo in RUNTIME_SEPARATE:
+        sources.runtime = runtime_source(binaries, sources, report)
+    else:
+        report.ok(f"runtime is part of {sources.os_repo} at {sources.os_sha[:8]}")
 
     say()
     say("Staging the release assets")
