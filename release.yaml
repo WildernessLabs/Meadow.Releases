@@ -19,7 +19,7 @@ Release:
         # Source of release (Legacy, Meadow / Rebase, Meadow.OS)
         Source: Rebase
         # Commit to be used as the source of this release
-        Commit: 73896447f02e7d2584c84154781e0b2ea8e69312
+        Commit: 43c83f2fb5aebba7186e2d94e422636cbf27d979
         # Should the version number be bumped following the release
         BumpVersion: true
     # OS:
@@ -31,6 +31,6 @@ Release:
     #     BumpVersion: true
     ESP32:
         # Commit to be used as the source of this release
-        Commit: 6bfffa1a975f3a13e34244e6024327af948b8ab6
+        Commit: f1ab963c937eb52e47f97cfe9981194e2994a1b1
         # Should the version number be bumped following the release
         BumpVersion: true
