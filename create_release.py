@@ -102,6 +102,11 @@ ZIP_TIMESTAMP = (2020, 1, 1, 0, 0, 0)
 VERSION_SECTION = "## Version Information"
 VERSION_LINE = re.compile(r"^(\s*(?:[-*]\s+)?)(OS and Runtime|Coprocessor)(\s*:\s*).*$", re.IGNORECASE)
 
+# Where create_draft_release_note.py leaves its draft.
+DRAFT_NOTE = SCRIPT_DIR / "DraftReleaseNote.md"
+# GitHub rejects a release whose body is longer than this many characters.
+MAX_NOTES_LENGTH = 125_000
+
 
 class GhError(Exception):
     """A gh command failed; the message is gh's own error output."""
@@ -255,6 +260,21 @@ def confirm_even_beta(kind: str, version: Sequence[int], args: argparse.Namespac
         return True
     answer = input(f"Even versions are normally Full releases.  Is it correct to release "
                    f"{format_version(version[:3])} as a Beta? [y/N] ")
+    return answer.strip().lower() in ("y", "yes")
+
+
+def confirm_unused_draft(args: argparse.Namespace, report: Report) -> bool:
+    """Warn about a draft release note that is not being used and ask whether to go on; the default is no.
+
+    --dry-run warns but does not ask, and --yes skips the question.  --tag-only writes no release
+    notes, so it does neither.
+    """
+    if args.release_note or args.tag_only or not DRAFT_NOTE.is_file():
+        return True
+    report.warn(f"{DRAFT_NOTE.name} exists but is not used; add --release-note={DRAFT_NOTE.name} to use it")
+    if args.dry_run or args.yes:
+        return True
+    answer = input(f"Release without {DRAFT_NOTE.name}? [y/N] ")
     return answer.strip().lower() in ("y", "yes")
 
 
@@ -951,7 +971,9 @@ def stage_assets(spec: ReleaseSpec, sources: Sources, binaries: Binaries, work: 
     release_copy.write_bytes(spec.path.read_bytes())
 
     notes = out / "notes.md"
-    notes.write_text(release_notes(spec, sources), encoding="utf-8")
+    body = release_notes(spec, sources)
+    notes.write_text(body, encoding="utf-8")
+    check_notes_length(body, report)
     filled = fill_version_information(spec.notes, sources)[1]
     if filled:
         report.ok(f"release notes: Version Information filled in ({', '.join(filled)})")
@@ -1003,6 +1025,12 @@ def release_notes(spec: ReleaseSpec, sources: Sources) -> str:
     parts.append(f"- {sources.os_repo.split('/')[1]} {sources.os_sha}\n- Meadow-ESP32 {sources.esp_sha}\n"
                  + runtime_line)
     return "\n\n".join(parts) + "\n"
+
+
+def check_notes_length(body: str, report: Report) -> None:
+    """Report an error if the release body is longer than GitHub accepts."""
+    if len(body) > MAX_NOTES_LENGTH:
+        report.fail(f"the release notes are {len(body):,} characters; GitHub accepts at most {MAX_NOTES_LENGTH:,}")
 
 
 def build_manifest(spec: ReleaseSpec, sources: Sources, binaries: Binaries,
@@ -1211,7 +1239,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         return run_bump_only(spec, version, os_repo, args, report)
 
     kind = check_type(spec.declared_type, version, report)
-    if not confirm_even_beta(kind, version, args):
+    if not confirm_even_beta(kind, version, args) or not confirm_unused_draft(args, report):
         say("not confirmed, nothing published")
         return 1
     sources = check_sources(spec, version, os_repo, report)

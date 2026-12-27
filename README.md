@@ -182,6 +182,11 @@ The release notes are the `Notes` in `release.yaml`, unless you give a Markdown 
 ./create_release.py --release-note=DraftReleaseNote.md
 ```
 
+If there is a `DraftReleaseNote.md` beside the script and you leave out `--release-note`, the dry run
+warns that it is not used, and the real run also asks whether to go on (`--yes` skips the question).
+The draft is never used by itself, because git ignores it and it may be left from an earlier release.
+Delete it when you no longer need it.
+
 The body of the GitHub Release is the `Description`, the notes, then the version and the source
 commits.  The dry run leaves it in `work/<tag>/<timestamp>/release/notes.md` to check.
 
@@ -198,6 +203,8 @@ you no longer need them.
 - The build number derived from the Meadow.OS commit matches any build number you typed.
   (Not for `Legacy`: the Meadow repository holds the runtime in its own tree.)
 - Your login can write to this repository, and the tag and release do not already exist.
+- A `DraftReleaseNote.md` is not left unused (a warning, and a question in a real run).
+- The release notes are at most 125,000 characters, the most GitHub accepts.
 - `release.yaml` is committed and pushed (a warning in a dry run, an error in a real one).
 - You can write to Meadow.OS and Meadow-ESP32, and neither has the release tag on a different commit.
 - A successful push build exists for each commit, and its artifacts have not expired.
@@ -395,6 +402,9 @@ Version bump pull requests are left out.
 
 Edit the draft (fill in the Highlights, remove the draft lines), then pass it to the release with
 `./create_release.py --release-note=DraftReleaseNote.md`.
+
+GitHub accepts at most 125,000 characters of release notes.  If the draft is longer, start it from a
+later release with `--since`, or cut it down; the dry run reports notes that are too long.
 
 ## Changing the script
 

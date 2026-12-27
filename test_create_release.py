@@ -140,6 +140,59 @@ class ReleaseFile(unittest.TestCase):
                 self.assertEqual(cr.main([str(release), "--release-note", str(Path(folder) / "missing.md")]), 1)
             self.assertEqual(seen, ["from file", "from yaml"])
 
+    def test_unused_draft(self) -> None:
+        """A draft that is not used warns, and only a real release asks whether to go on (default no)."""
+        with tempfile.TemporaryDirectory() as folder:
+            draft = Path(folder) / "DraftReleaseNote.md"
+            with mock.patch.object(cr, "DRAFT_NOTE", draft), mock.patch.object(cr, "say"):
+                with mock.patch("builtins.input", side_effect=AssertionError("asked")):
+                    report = quiet_report()
+                    self.assertTrue(cr.confirm_unused_draft(cr.parse_args([]), report))
+                    self.assertEqual(report.warnings, [])
+                    draft.write_text("- NuttX 13", encoding="utf-8")
+                    for option, warnings in (("--release-note=other.md", 0), ("--tag-only", 0),
+                                             ("--dry-run", 1), ("--yes", 1)):
+                        report = quiet_report()
+                        self.assertTrue(cr.confirm_unused_draft(cr.parse_args([option]), report), option)
+                        self.assertEqual(len(report.warnings), warnings, option)
+                for answer, expected in (("y", True), ("Yes", True), ("", False), ("n", False)):
+                    report = quiet_report()
+                    with mock.patch("builtins.input", return_value=answer):
+                        self.assertEqual(cr.confirm_unused_draft(cr.parse_args([]), report), expected, answer)
+                    self.assertEqual(len(report.warnings), 1)
+
+    def test_declined_draft_stops_the_release(self) -> None:
+        """Answering no to the unused draft question stops before the sources are checked."""
+        with tempfile.TemporaryDirectory() as folder:
+            release = Path(folder) / "release.yaml"
+            release.write_text("Release:\n  Version: 2.999.51\n  OS:\n    Source: Rebase\n    Commit: a\n"
+                               "  ESP32:\n    Commit: b\n", encoding="utf-8")
+            draft = Path(folder) / "DraftReleaseNote.md"
+            draft.write_text("- NuttX 13", encoding="utf-8")
+            with mock.patch.object(cr, "DRAFT_NOTE", draft), mock.patch.object(cr, "say"), \
+                    mock.patch("builtins.input", return_value=""), \
+                    mock.patch.object(cr, "check_sources") as check_sources:
+                self.assertEqual(cr.main([str(release)]), 1)
+            check_sources.assert_not_called()
+
+    def test_notes_length(self) -> None:
+        """Notes up to GitHub's limit pass; one character more is an error, found while staging."""
+        spec = self.load("Release:\n  Version: 2.999.51\n")
+        sources = cr.Sources("WildernessLabs/Meadow.OS", "a" * 40, "b" * 40, [2, 999, 51, 3], kind="Beta")
+        spec.notes = "x"
+        room = cr.MAX_NOTES_LENGTH - len(cr.release_notes(spec, sources)) + 1
+        for length, errors in ((room, 0), (room + 1, 1)):
+            spec.notes = "x" * length
+            report = quiet_report()
+            with tempfile.TemporaryDirectory() as folder, mock.patch.object(cr, "say"), \
+                    mock.patch.object(cr, "stage_zips", return_value=[]), \
+                    mock.patch.object(cr, "stage_sources", return_value=[]), \
+                    mock.patch.object(cr, "build_manifest", return_value={}):
+                spec.path = Path(folder) / "release.yaml"
+                spec.path.write_text("Release:\n", encoding="utf-8")
+                cr.stage_assets(spec, sources, mock.Mock(), Path(folder), True, report)
+            self.assertEqual(len(report.errors), errors)
+
     def test_bump_version(self) -> None:
         """BumpVersion defaults to true, takes true/false (or yes/no), and rejects anything else."""
         base = "Release:\n  Version: 2.5.7\n  OS:\n    Commit: a\n{os}  ESP32:\n    Commit: b\n{esp}"
